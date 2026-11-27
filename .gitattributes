@@ -1,0 +1,10 @@
+# 统一换行：仓库内 .sh 一律 LF（避免 Linux/macOS 上 shebang 带 CR），Windows 脚本保持 CRLF。
+* text=auto
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.jar binary
+*.zip binary
+*.png binary
+*.dex binary

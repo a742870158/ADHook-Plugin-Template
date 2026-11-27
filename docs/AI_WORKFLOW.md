@@ -1,0 +1,195 @@
+# AI 开发工作流：从一句需求到一个开关
+
+本文是给 AI（以及第一次用 AI 开发插件的人）的**操作手册**。目标输入是一句自然语言，例如：
+
+> 把 com.example.app 的视频 Tab 去掉
+
+输出是一个可安装的插件包，安装后控制台里出现一个独立开关，关闭开关能恢复原样。
+
+`AGENTS.md` 是硬规则（必须遵守），本文是执行顺序（怎么做）。两者冲突时以 `AGENTS.md` 为准。
+
+---
+
+## 0. 前提：一次配置
+
+- 手机已安装 ADHook，在 LSPosed 中启用模块，并**勾选目标应用的作用域**；
+- ADHook 内打开「开发者模式」（插件页 → 开发者模式），否则未签名包无法导入；
+- 电脑：`adb`、JDK 17+、Android SDK 36（`platforms/android-36`、`build-tools/36.0.0`）、Python 3.11；
+- 仓库：由模板创建（`plugins/demo` 是起点）。
+
+开始前 AI 必须先自查，缺一不可：
+
+```powershell
+.\scripts\check-env.ps1      # Windows；macOS/Linux 用 ./scripts/check-env.sh
+```
+
+要求：`build-env OK`（Python / JDK / Android SDK / 插件 SDK 齐备），且 `devices` 至少 1 台已授权。
+缺什么按 README 的「开发环境」一节补齐：没配过环境时，直接运行
+`.\scripts\install-env.ps1 -AcceptAndroidLicenses`（macOS/Linux：`./scripts/install-env.sh`），
+它会把 JDK 与 Android SDK（Windows 还含便携 Python）统一装进 `~/ADHookDev`，仓库脚本会自动发现。
+也可以分别确认：
+
+```powershell
+adb devices                       # 必须显示 "<serial>  device"（unauthorized/offline 都不行）
+adb shell getprop ro.build.version.release
+adb shell getprop ro.product.model
+```
+
+## 1. 需求 → 验收标准（先复述，再动手）
+
+AI 不要直接写代码。先把需求翻译成下面 5 项，缺信息就**停下来问**：
+
+| 项 | 例子 |
+| --- | --- |
+| 目标包名 | `com.example.app`（从设备取，不猜） |
+| 要处理的对象 | 底部导航第 3 个 Tab，文案「视频」 |
+| 定位依据 | `resource-id` / 稳定文案 + 父链 / 类名（优先左） |
+| 开关（feature） | id `example-video-tab`，名称「隐藏视频 Tab」 |
+| 验收标准 | 该 Tab 消失；其它 Tab 可正常切换；关闭开关并强退重开后恢复 |
+
+不确定的错误示范：猜一个包名、按坐标写死、按「包含 video 的任意 View」乱杀。
+
+## 2. 采集证据（只读，不改手机）
+
+在仓库根目录运行取证脚本（需要手机已连接、目标应用在前台）：
+
+```powershell
+.\scripts\device\collect.ps1 -Package com.example.app
+# macOS/Linux: ./scripts/device/collect.sh com.example.app
+```
+
+产物在 `build/evidence/<时间戳>-<包名>/`：
+
+| 文件 | 用途 |
+| --- | --- |
+| `meta.txt` | 机型/Android 版本、目标版本号、进程、当前 Activity |
+| `ui.xml` | `uiautomator` 的完整界面树：text / resource-id / class / bounds |
+| `screenshot.png` | 当前界面截图（人工对照） |
+| `logcat.txt` / `logcat-adhook.txt` | 最近日志，含 `PluginBootstrap` / `FeatureGuard` 过滤版 |
+
+脚本**只读**：不点击、不强退、不改设置。
+
+读 `ui.xml` 的方法：
+
+- 搜文案：`Select-String ui.xml -Pattern '视频'`（Linux：`grep`）；
+- 找到节点后看它的 `resource-id`（最稳定）、`class`、`bounds`（只用来判断“在底部第几个”，不写进代码）；
+- 看父节点：底部导航通常还有 `NavigationBar`/`BottomTab` 之类的容器或稳定 id。
+
+如果 `ui.xml` 里根本没有目标（Compose 自绘、Flutter、游戏引擎），不要硬猜：
+先用截图 + `logcat` 找宿主类名，仍无法唯一确定就停下来问人。
+
+## 3. 设计开关（一个功能 = 一个开关）
+
+- feature id 规范：`<插件短名>-<功能>`，小写、`-` 分隔，例如 `example-video-tab`；
+- 已发布的 id **不要改名**（用户配置按 id 保存）；
+- 一个用户可感知的功能对应一个 `FeatureMeta`；内部有多个子行为时，用
+  `FeatureGuard.registerAlias(PKG, "example-video-tab", "内部子id1", "内部子id2")` 归并到同一个开关；
+- 默认值：不可逆或影响面大的功能用 `defaultEnabled=false`，其余按模板 `true`；
+- 描述写**用户能看到的效果和已知限制**，不写实现细节。
+
+开关出现在哪：插件安装 → 目标应用出现在控制台（插件目标）→ 用户在该应用详情页授权宿主后，
+`getFeatures()` 里的每一项都会变成一个独立开关。**安装不会自动授权、不会自动打开开关。**
+
+## 4. 实现最小闭环
+
+```powershell
+Copy-Item -Recurse plugins\demo plugins\example
+```
+
+1. 改 `plugins/example/plugin.properties`：`id`、`name`、`entry`、`targets`、`version=0.1.0`、`versionCode=1`；
+2. `src/` 包名改成 `com.adhook.hook.com.example.app`；
+3. `getFeatures()` 返回你的开关（一个或多个）；
+4. `handleLoadPackage()` 里**一个开关一个 `guard.run`**；
+5. 折叠用 `FeatureGuard.collapse(PKG, featureId, view)`：关闭开关时会自动恢复，不要在插件里自己判断开关。
+
+底部 Tab 的典型写法（示意）：
+
+```java
+HookHelpers.findAndHookMethod(View.class, "onAttachedToWindow", new HookCallback() {
+    @Override
+    protected void afterHookedMethod(MethodHookParam param) {
+        if (!(param.thisObject instanceof View)) return;
+        View view = (View) param.thisObject;
+        if (!isVideoTab(view)) return;                 // 依据 resource-id / 稳定文案 + 父链
+        FeatureGuard.collapse(PKG, "example-video-tab", view);
+    }
+});
+```
+
+硬要求（与 `AGENTS.md` 一致）：不按坐标、不按短混淆名、未知结构放行、不短路 `onCreate`、
+不写宿主静态字段、不持久化用户数据。
+
+## 5. 构建
+
+```powershell
+.\build.ps1 -Plugin example
+```
+
+产物：`dist/<插件id>-<版本>.zip` 与同名 `.json`。构建会真实执行 `getFeatures()`，
+抛异常、返回 null、id 重复都会直接失败。
+
+## 6. 安装（这一步需要人点一下）
+
+ADHook **没有** adb 静默安装插件的通道（安全设计：安装不能绕过用户确认）。所以：
+
+```powershell
+# AI 可以做的：把包推到手机
+adb push dist\com.example.plugin.example-0.1.0.zip /sdcard/Download/
+```
+
+```
+# 需要人做的（约 30 秒）
+ADHook → 插件 → 开发者模式 → 本地导入 → 选择 Download 里的 zip
+→ 安装后强退目标应用并重开
+→ 目标应用详情页：授权宿主 → 打开对应开关
+```
+
+AI 可以用 deep link 打开详情页做只读核对（这条只导航，不能授权、不能改配置）：
+
+```powershell
+adb shell am start -n com.adhook/com.adhook.ui.AppDetailActivity -e package_name com.example.app
+```
+
+## 7. 验证（分层，不要把注册当效果）
+
+| 层 | 怎么验 | 结论含义 |
+| --- | --- | --- |
+| 编译 | `build.ps1` 成功 | 代码能编译、清单合法 |
+| 加载 | `logcat` 出现 `[PluginBootstrap] loaded plugin <id>` | 插件在宿主进程里跑起来了 |
+| 注册 | `logcat` 里 `FeatureGuard` 的 Registration states 含你的 id | Hook 安装返回成功 |
+| 效果 | 截图/录屏对比：Tab 消失且其它 Tab 正常 | 真正生效 |
+| 回归 | 关闭开关 → 强退重开 → Tab 回来 | 开关真的可控 |
+
+```powershell
+adb logcat -d -t 500 | Select-String -Pattern 'PluginBootstrap|FeatureGuard|example-video-tab'
+adb shell screencap -p /sdcard/after.png
+adb pull /sdcard/after.png .\build\evidence\after.png
+```
+
+如果加载层就没有日志：先查作用域、插件是否启用、ABI/底座版本、是否强退重开，不要连续盲试。
+
+## 8. 交付报告（固定格式）
+
+1. **改动**：改了哪些文件、插件 id、feature id、版本号；
+2. **依据**：`ui.xml` 里命中的 resource-id/文案与父链（贴关键行）；
+3. **结果**：构建输出、`logcat` 关键行、前后截图路径；
+4. **验证层级**：编译 / 加载 / 注册 / 效果，分别是已验、未验；
+5. **未验证项与风险**：例如只在某版本验证、自绘界面不确定；
+6. 不要写"已完成"代替"未在设备上验证"。
+
+## 9. AI 禁止清单
+
+- 不猜包名、资源名、类名；不先反编译盲搜（先取证）；
+- 不点击广告、不替用户做业务操作、不强退用户应用（除用户明确要求的验收步骤）；
+- 不改宿主数据/配置，不写宿主静态字段，不短路 `onCreate`；
+- 不在插件之间共享代码（每个 `src/` 独立编译）；不动其它 `plugins/` 目录；
+- 不提交 `keys/`、`dist/`、`*.pem`；
+- 不把未运行过的验证写成"通过"。
+
+## 10. 一句话流程
+
+```text
+读需求 → 复述验收标准 → 取证(collect) → 设计开关 → 复制 demo 写最小实现
+→ build -Plugin → adb push → 人工导入+强退重开+授权+开关 → logcat/截图验证
+→ 关闭开关回归 → 按固定格式交付
+```

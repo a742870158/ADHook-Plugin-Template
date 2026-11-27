@@ -1,0 +1,24 @@
+# 构建产物
+dist/
+build/
+
+# 发布者私钥与签名材料：绝不入库
+keys/
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# 本地环境
+local.properties
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
