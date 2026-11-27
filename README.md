@@ -99,7 +99,7 @@ javac       D:\Tools\Android\jbr-21\bin\javac.exe
 jar         D:\Tools\Android\jbr-21\bin\jar.exe
 d8          D:\Tools\Android\Sdk\build-tools\36.0.0\d8.bat
 android.jar D:\Tools\Android\Sdk\platforms\android-36\android.jar
-sdk         OK  abi=1  sha256=5db2c856...0a0d
+sdk         OK  abi=2  sha256=ff3f0fe5...39e8
 plugins     2 个：demo, demo-two
 build-env   OK：可以开始构建
 adb         Android Debug Bridge version 1.0.41
@@ -157,7 +157,7 @@ plugins/<插件目录>/          每个插件一个目录
   plugin.properties          清单输入：id/name/version/versionCode/entry/targets…
   src/                       Java 源码（每个插件独立的 source root）
   src/assets/                可选，经 plugin.properties 的 assets= 声明
-sdk/adhook-plugin-api-1.jar  共用插件 SDK（ABI 1，带 sha256）
+sdk/adhook-plugin-api-2.jar  共用插件 SDK（ABI 2，带 sha256）
 sdk/sdk.json                 abi/size/sha256，构建前校验
 tools/                       共用打包工具链（逐字节同步上游）
 scripts/install-env.*        一句话安装：JDK + Android SDK（Windows 还含便携 Python）进统一目录
@@ -175,8 +175,8 @@ dist/                        产物（gitignore）
 
 1. 复制 `plugins/demo` 为 `plugins/<新名字>`；
 2. 改 `plugin.properties`：`id`（全局唯一）、`entry`、`targets`（宿主包名）、`version`/`versionCode`；
-3. 把 `src/` 下的包名改成 `com.adhook.hook.<宿主包>`，入口类实现 `IAppHook`；
-4. 在 `getFeatures()` 里声明功能，在 `handleLoadPackage()` 里一个功能一个 `guard.run`；
+3. 把 `src/` 下的包名改成 `com.adhook.hook.<宿主包>`，入口类实现 `HostHook`；
+4. 在 `getFeatures()` 里声明功能，在 `install()` 里一个功能一个 `guard.run`；
 5. `.\build.ps1 -Plugin <新名字>`，通过后本机导入自测。
 
 **同一个宿主包只能有一个插件**（安装第二个会 `CONFLICT`），`scripts/check-plugins.py` 会提前拦下。
@@ -233,9 +233,9 @@ public List<FeatureMeta> getFeatures() {
 }
 
 @Override
-public void handleLoadPackage(HostContext lpparam) throws Throwable {
+public void install(HostContext host) throws Throwable {
     FeatureGuard guard = new FeatureGuard(PKG);
-    guard.run("example-video-tab", () -> ExampleBlocker.installVideoTab(lpparam.classLoader));
+    guard.run("example-video-tab", () -> ExampleBlocker.installVideoTab(host.classLoader));
 }
 ```
 

@@ -120,11 +120,10 @@ fi
 # --- 3. 签名密钥：一仓一份 --------------------------------------------------------
 sign_arguments=()
 if [ "$no_sign" -eq 1 ]; then
-  unsigned_key="keys/plugin-private.pem"
+  unsigned_key="build/unsigned-key/plugin-private.pem"
   if [ ! -f "$unsigned_key" ]; then
     mkdir -p build/unsigned-key
     "$python" tools/plugin_package.py keygen --out-dir build/unsigned-key > /dev/null
-    unsigned_key="build/unsigned-key/plugin-private.pem"
   fi
   echo "[3/4] 跳过签名（--no-sign）：仅做编译检查，产物不能发布"
   sign_arguments=(--private-key "$unsigned_key")

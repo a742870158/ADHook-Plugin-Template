@@ -4,7 +4,7 @@ import android.view.View;
 
 import com.adhook.core.FeatureGuard;
 import com.adhook.core.HookRegistration;
-import com.adhook.core.XLog;
+import com.adhook.core.AdHookLog;
 import com.adhook.runtime.HookCallback;
 import com.adhook.runtime.HookHelpers;
 

@@ -43,11 +43,11 @@
 
 ## 代码约定
 
-- Java 17，包名镜像宿主：`com.adhook.hook.<宿主包>`；入口类实现 `com.adhook.core.IAppHook`。
+- Java 17，包名镜像宿主：`com.adhook.hook.<宿主包>`；入口类实现 `com.adhook.core.HostHook`。
 - 编译期只允许 `plugin-api` 与 `android.jar`：`com.adhook.config.*`、`com.adhook.core.*`、`com.adhook.runtime.*`、`com.adhook.sdk.*`、`com.adhook.hook.support.*`。
 - 入口 `getFeatures()` **只返回目录**，不要在里面注册 Hook 或做 IO——构建期会被真实执行一次。若必须调用 `FeatureGuard` 等底座实现类注册别名，构建时要额外传 `--feature-classpath`（本仓库示例不需要）。
 - 业务方法用 `HookRegistration`（保留参数、优先级、feature 归属、异常语义）；解壳/生命周期/回收等观察用 raw 的 `HookHelpers`/`HookBridge`。
-- 每个功能一个类或一个方法，失败只影响自己；日志走 `XLog`，不要 `System.out`。
+- 每个功能一个类或一个方法，失败只影响自己；日志走 `AdHookLog`，不要 `System.out`。
 - 命名表达业务含义；中文注释说明「为什么」，不写「做了什么」的废话。
 
 ## 构建与验证

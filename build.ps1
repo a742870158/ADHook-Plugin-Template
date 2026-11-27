@@ -118,13 +118,12 @@ $privateKey = Join-Path $keysDir 'plugin-private.pem'
 $signArguments = @()
 if ($NoSign) {
     # build 即使不签名也要 --private-key：清单 publisher 由私钥推导；这里用一次性密钥。
-    $unsignedKey = $privateKey
+    $throwaway = Join-Path $root 'build\unsigned-key'
+    $unsignedKey = Join-Path $throwaway 'plugin-private.pem'
     if (-not (Test-Path -LiteralPath $unsignedKey)) {
-        $throwaway = Join-Path $root 'build\unsigned-key'
         New-Item -ItemType Directory -Force -Path $throwaway | Out-Null
         & $python $tool keygen --out-dir $throwaway | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'keygen（一次性密钥）失败' }
-        $unsignedKey = Join-Path $throwaway 'plugin-private.pem'
     }
     Write-Host '[3/4] 跳过签名（-NoSign）：仅做编译检查，产物不能发布' -ForegroundColor Yellow
     $signArguments = @('--private-key', $unsignedKey)

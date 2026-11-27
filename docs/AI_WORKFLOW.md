@@ -99,7 +99,7 @@ Copy-Item -Recurse plugins\demo plugins\example
 1. 改 `plugins/example/plugin.properties`：`id`、`name`、`entry`、`targets`、`version=0.1.0`、`versionCode=1`；
 2. `src/` 包名改成 `com.adhook.hook.com.example.app`；
 3. `getFeatures()` 返回你的开关（一个或多个）；
-4. `handleLoadPackage()` 里**一个开关一个 `guard.run`**；
+4. `install()` 里**一个开关一个 `guard.run`**；
 5. 折叠用 `FeatureGuard.collapse(PKG, featureId, view)`：关闭开关时会自动恢复，不要在插件里自己判断开关。
 
 底部 Tab 的典型写法（示意）：

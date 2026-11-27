@@ -2,8 +2,8 @@ package com.adhook.hook.com.example.demo;
 
 import com.adhook.config.model.FeatureMeta;
 import com.adhook.core.FeatureGuard;
-import com.adhook.core.IAppHook;
-import com.adhook.core.XLog;
+import com.adhook.core.HostHook;
+import com.adhook.core.AdHookLog;
 import com.adhook.runtime.HostContext;
 import com.adhook.sdk.UniversalSdkBlocker;
 
@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 插件入口。改这里开始适配你自己的宿主。
  *
- * <p>生命周期：宿主进程启动 → 底座按包名找到本插件 → new 实例 → getFeatures() → handleLoadPackage()。
+ * <p>生命周期：宿主进程启动 → 底座按包名找到本插件 → new 实例 → getFeatures() → install()。
  * 若宿主是多进程且只想在部分进程生效，把进程名写进 plugin.properties 的 targets 里。</p>
  *
  * <p>两条硬规则：</p>
@@ -22,7 +22,7 @@ import java.util.List;
  *       否则该注册只受总 Hook 开关控制，单个开关关不掉它。</li>
  * </ol>
  */
-public class DemoHook implements IAppHook {
+public class DemoHook implements HostHook {
 
     /** 目标宿主包名：与 plugin.properties 的 targets 保持一致。 */
     static final String PKG = "com.example.demo";
@@ -30,7 +30,7 @@ public class DemoHook implements IAppHook {
     private static final String TAG = "[DemoHook] ";
 
     @Override
-    public boolean canHandle(String packageName) {
+    public boolean supports(String packageName) {
         return PKG.equals(packageName);
     }
 
@@ -59,9 +59,9 @@ public class DemoHook implements IAppHook {
     }
 
     @Override
-    public void handleLoadPackage(HostContext lpparam) throws Throwable {
-        ClassLoader classLoader = lpparam.classLoader;
-        XLog.i(TAG + "load " + lpparam.packageName + " process=" + lpparam.processName);
+    public void install(HostContext host) throws Throwable {
+        ClassLoader classLoader = host.classLoader;
+        AdHookLog.i(TAG + "load " + host.packageName + " process=" + host.processName);
         if (classLoader == null) return;
 
         // 1) 通用广告联盟拦截（穿山甲/优量汇/快手等）：底座通用能力，按总 Hook 开关生效。

@@ -47,7 +47,7 @@ from urllib.parse import urljoin, urlsplit
 # ---------------------------------------------------------------------------
 
 PLUGIN_SCHEMA = 1
-PLUGIN_ABI = 1
+PLUGIN_ABI = 2
 SIG_ALGORITHM = "ECDSA_P256_SHA256"
 MANIFEST_NAME = "plugin.json"
 SIGNATURE_NAME = "META-INF/plugin.sig"
@@ -88,9 +88,7 @@ RESERVED_PACKAGES = frozenset({"android", "com.android.systemui", "com.adhook"})
 
 FIXED_ZIP_DATE_TIME = (1980, 1, 1, 0, 0, 0)
 
-# Toolchain discovery (see docs/DEVELOPMENT.md for the fixed local paths).
-FALLBACK_JAVA_HOME = Path(r"D:\Tools\Android\jbr-21")
-FALLBACK_ANDROID_SDK = Path(r"D:\Tools\Android\Sdk")
+# Toolchain discovery is environment-driven (see docs/DEVELOPMENT.md).
 ANDROID_BUILD_TOOLS_VERSION = "36.0.0"
 ANDROID_PLATFORM = "android-36"
 MIN_JAVA_MAJOR = 17
@@ -880,7 +878,6 @@ def detect_toolchain(environ: Mapping[str, str] | None = None, *, require_compil
         value = env.get(variable)
         if value:
             java_home_candidates.append(Path(value))
-    java_home_candidates.append(FALLBACK_JAVA_HOME)
 
     selected_home: Path | None = None
     selected_java: Path | None = None
@@ -912,7 +909,6 @@ def detect_toolchain(environ: Mapping[str, str] | None = None, *, require_compil
         value = env.get(variable)
         if value:
             sdk_candidates.append(Path(value))
-    sdk_candidates.append(FALLBACK_ANDROID_SDK)
     seen: set[Path] = set()
     d8: Path | None = None
     android_jar: Path | None = None
@@ -946,8 +942,7 @@ def detect_toolchain(environ: Mapping[str, str] | None = None, *, require_compil
             missing.append(f"jar (under {selected_home / 'bin'})")
         if d8 is None:
             missing.append(
-                f"D8 (build-tools/{ANDROID_BUILD_TOOLS_VERSION}/d8.bat under ANDROID_HOME, "
-                f"ANDROID_SDK_ROOT or {FALLBACK_ANDROID_SDK})"
+                f"D8 (build-tools/{ANDROID_BUILD_TOOLS_VERSION}/d8.bat under ANDROID_HOME or ANDROID_SDK_ROOT)"
             )
         if android_jar is None:
             missing.append(f"android.jar (platforms/{ANDROID_PLATFORM}/android.jar)")
