@@ -154,7 +154,8 @@ macOS/Linux 下请显式设置 `JAVA_HOME` 与 `ANDROID_HOME`（或把 `javac`/`
 
 ```text
 plugins/<插件目录>/          每个插件一个目录
-  plugin.properties          清单输入：id/name/version/versionCode/entry/targets…
+  plugin.properties          清单输入：id/name/version/versionCode/entry/targets/readme…
+  README.md                  插件详情 Markdown（控制台展示，构建入包为 assets/README.md）
   src/                       Java 源码（每个插件独立的 source root）
   src/assets/                可选，经 plugin.properties 的 assets= 声明
 sdk/adhook-plugin-api-2.jar  共用插件 SDK（ABI 2，带 sha256）
@@ -174,7 +175,7 @@ dist/                        产物（gitignore）
 ## 新增一个插件
 
 1. 复制 `plugins/demo` 为 `plugins/<新名字>`；
-2. 改 `plugin.properties`：`id`（全局唯一）、`entry`、`targets`（宿主包名）、`version`/`versionCode`；
+2. 改 `plugin.properties`：`id`（全局唯一）、`entry`、`targets`（宿主包名）、`version`/`versionCode`，并把 `README.md` 换成该插件自己的详情；
 3. 把 `src/` 下的包名改成 `com.adhook.hook.<宿主包>`，入口类实现 `HostHook`；
 4. 在 `getFeatures()` 里声明功能，在 `install()` 里一个功能一个 `guard.run`；
 5. `.\build.ps1 -Plugin <新名字>`，通过后本机导入自测。
@@ -221,6 +222,7 @@ version=0.1.0
 versionCode=1
 entry=com.adhook.hook.com.example.video.ExampleHook
 targets=com.example.video:示例视频:com.example.video
+readme=README.md
 ```
 
 入口与开关：
@@ -258,7 +260,7 @@ if ("main_tab_video".equals(entryName)) {
 > 已推到手机 `adb push ... /sdcard/Download/`。请你：
 > 1) ADHook → 插件 → 开发者模式 → 本地导入该 zip；
 > 2) 强退并重开「示例视频」；
-> 3) 应用详情页授权宿主 → 打开「隐藏视频 Tab」。
+> 3) 应用详情页逐项打开功能规则，例如「隐藏视频 Tab」。
 
 **你**：
 
@@ -310,7 +312,7 @@ adb logcat -d -t 400 | Select-String 'PluginBootstrap|example-video-tab'
 | 两个插件装不上第二个 | 同一个宿主包只能有一个插件 |
 | `id 重复` / `宿主包重复` | 预检失败：改 `plugin.properties` |
 | 构建报 `getFeatures()` 错误 | 方法里抛异常或返回 null；构建期会真的执行它 |
-| 装上了没反应 | 作用域 / 授权 / 开关 / 强退重开，四者缺一不可 |
+| 装上了没反应 | 作用域 / 功能规则开关 / 强退重开，三者缺一不可；宿主数据默认授权，无需单独操作 |
 | 商店拒绝 | 未签名、json 与 zip 不配对、或 `versionCode` 没递增 |
 | 只想发一个插件 | `-Plugin <名字>` 只构建它，其它插件不受影响 |
 | `ui.xml` 里找不到目标 | Compose/Flutter/游戏自绘界面；先看截图与 logcat，仍不确定就问人 |
