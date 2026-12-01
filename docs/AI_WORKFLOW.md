@@ -13,7 +13,9 @@
 ## 0. 前提：一次配置
 
 - 手机已安装 ADHook，在 LSPosed 中启用模块，并**勾选目标应用的作用域**；
-- ADHook 内打开「开发者模式」（插件页 → 开发者模式），否则未签名包无法导入；
+- ADHook「插件 → 右上插件设置」：
+  - 导入未签名包时需打开「开发者模式」（本模板默认构建带本地签名，首次手动导入无需开发者模式）；
+  - 若希望已安装插件在后续改代码时由 AI 直接通过 ADB 同签名热更新验证，可打开「开发者模式」并开启下方的「**允许 ADB 推包安装**」子开关；
 - 电脑：`adb`、JDK 17+、Android SDK 36（`platforms/android-36`、`build-tools/36.0.0`）、Python 3.11；
 - 仓库：由模板创建（`plugins/demo` 是起点）。
 
@@ -62,7 +64,7 @@ AI **直接提出具体操作并等用户完成**，不自己反复试。
 
 - 同一现象连续 2 次排查仍无法确认原因，或准备尝试第 3 种方案；
 - 需要改设备/系统状态：LSPosed 作用域、KernelSU/App Profile、模块安装或重启、SELinux、root/ADB 授权；
-- 需要真机 UI：导入/更新插件、强退重开、登录、进入特定页面、点按确认；
+- 需要真机 UI：新插件首次手动导入（及开启新功能开关）、登录、进入特定页面、点按确认；
 - 自动化点按/输入连续 2 次点错或结果不确定；
 - 误改用户配置且无法确定如何恢复；
 - 连续约 10~15 个工具步骤（≈5 分钟）没有向用户报进度。
@@ -89,7 +91,8 @@ AI **直接提出具体操作并等用户完成**，不自己反复试。
 
 | 场景 | 用户操作 | AI 先做 / 后做 |
 | --- | --- | --- |
-| 导入/更新插件 | ADHook → 插件 → 右上「导入本地插件」→ 选 zip → 确认 → 强退重开宿主 | 先 `adb push` 到 Download；后抓加载日志/截图 |
+| 首次导入新插件 | ADHook → 插件 → 右上「导入本地插件」→ 选 zip → 确认信任 → 应用详情开启功能规则 → 强退重开宿主 | 先 `adb push` 到 Download；后抓加载日志/截图 |
+| 已装插件迭代更新 | 开启「开发者模式 → 允许 ADB 推包安装」并授权后无需点手机（未开启则同上手动导入且须升 `versionCode`） | 同一私钥签名构建 → `content://com.adhook.plugin.dev` 热更新（支持同 `versionCode` 覆盖）→ 强退重开验证 |
 | LSPosed 作用域 | LSPosed → 模块 → 勾选/取消目标应用 | 先核对当前 scope；后抓注入日志 |
 | 强退重开宿主 | 用户手动，或授权 AI `am force-stop` + 重开 | AI 能执行时自己做 |
 | 安装/更新 LSPosed、Zygisk Next、Shamiko 等 | 用户在 KernelSU/Magisk 安装、切换设置、重启 | 先查版本/配置；后验证注入与效果 |
@@ -191,23 +194,41 @@ HookHelpers.findAndHookMethod(View.class, "onAttachedToWindow", new HookCallback
 产物：`dist/<插件id>-<版本>.zip` 与同名 `.json`。构建会真实执行 `getFeatures()`，
 抛异常、返回 null、id 重复都会直接失败。
 
-## 6. 安装（这一步需要人点一下）
+## 6. 安装与迭代热更新
 
-这是「人工在环协作」的典型场景：按 §1.5 的模板把「请你做什么 / 为什么 / 预期结果 / 风险与回退」一次说清，等用户完成后先核验再继续。
+### 6.1 首次安装新插件（必须人工点一下）
 
-ADHook **没有** adb 静默安装插件的通道（安全设计：安装不能绕过用户确认）。所以：
+新插件首次安装与发布者指纹确认（TOFU）**不能**走 ADB 自动完成（未安装过的插件调 ADB 更新会直接报 `NOT_INSTALLED`）。按 §1.5 模板一次说清，请用户手动导入：
 
 ```powershell
-# AI 可以做的：把包推到手机
+# AI 把签名包推到手机
 adb push dist\com.example.plugin.example-0.1.0.zip /sdcard/Download/
 ```
 
-```
-# 需要人做的（约 30 秒）
-ADHook → 插件 → 开发者模式 → 本地导入 → 选择 Download 里的 zip
-→ 安装后强退目标应用并重开
+```text
+# 需要人做的（约 30 秒，仅首次安装或新增功能开关时需要）
+ADHook → 插件 → 右上「导入本地插件」→ 选择 Download 里的 zip → 点「信任并安装」
 → 目标应用详情页：逐个打开对应功能规则
+→ 强退目标应用并重开
 ```
+
+### 6.2 已安装插件迭代调试（ADB 同签名热更新，免打断）
+
+首次手动安装并信任发布者后，若用户在「ADHook → 插件 → 插件设置 → 开发者模式」下开启了「**允许 ADB 推包安装**」，后续改代码调试无需打断用户点手机，也**无需每次递增 `versionCode`**（ADB 同签名通道允许同 `versionCode` 覆盖，正式发布上架市场前再递增即可）：
+
+```powershell
+# 1) 只读检查开关状态（确认 adbInstallEnabled=true）
+adb shell content call --uri content://com.adhook.plugin.dev --method status
+
+# 2) 用同一把私钥签名构建（默认即签名，切勿加 -NoSign），获设备操作授权后推送并热更新
+.\build.ps1 -Plugin example
+adb push dist\com.example.plugin.example-0.1.0.zip /data/local/tmp/adhook-plugin.zip
+adb shell "content write --uri content://com.adhook.plugin.dev/staging < /data/local/tmp/adhook-plugin.zip && rm -f /data/local/tmp/adhook-plugin.zip && content call --uri content://com.adhook.plugin.dev --method updatePlugin"
+```
+
+- 返回 `ok=true, code=OK`（`published=true` 表示远端 dex 已同步至 LSPosed）后，强退并重开目标宿主即可生效；
+- 之前已在应用详情打开过的功能开关保存在 `AppConfig` 中会自动保留；只有**新增了新的 feature id** 时，才需提醒用户去应用详情打开新开关；
+- 安全边界：仅接受 `SHELL`/`ROOT` 调用，拒绝未安装插件、未签名包及异构密钥更新。
 
 AI 可以用 deep link 打开详情页做只读核对（这条只导航，不能授权、不能改配置）：
 
@@ -257,7 +278,7 @@ adb pull /sdcard/after.png .\build\evidence\after.png
 
 ```text
 读需求 → 复述验收标准 → 取证(collect) → 设计开关 → 复制 demo 写最小实现
-→ build -Plugin → adb push → 人工导入+强退重开+逐个开启功能规则 → logcat/截图验证
-→ 关闭开关回归 → 按固定格式交付
+→ build -Plugin → 首次安装：adb push + 人工导入并开启功能规则（后续改代码：走 ADB 同签名热更新免手动导入）
+→ 强退重开 → logcat/截图验证 → 关闭开关回归 → 按固定格式交付
 （遇到卡点或必须人工操作：按 §1.5 停下提问，用户完成后先核验再继续）
 ```

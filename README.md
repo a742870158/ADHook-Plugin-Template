@@ -130,7 +130,7 @@ macOS/Linux 下请显式设置 `JAVA_HOME` 与 `ANDROID_HOME`（或把 `javac`/`
 
 1. 安装 ADHook，并在 LSPosed 管理器中启用模块；
 2. 手机开启「开发者选项 → USB 调试」，`adb devices` 显示 `<serial>  device`；
-3. ADHook → 插件 → 打开「开发者模式」（未签名包导入必须）；
+3. ADHook → 插件 → 右上「插件设置」：如需导入未签名包，打开「开发者模式」；如需让 AI 对已安装插件直接通过 ADB 同签名推包热更新，同时打开下方的「**允许 ADB 推包安装**」；
 4. 目标应用打开到要处理的界面（取证脚本读当前界面）。
 
 ## 30 秒上手
@@ -257,10 +257,10 @@ if ("main_tab_video".equals(entryName)) {
 # dist/com.adhook.plugin.example-0.1.0.zip (+ .json)
 ```
 
-> 已推到手机 `adb push ... /sdcard/Download/`。请你：
-> 1) ADHook → 插件 → 开发者模式 → 本地导入该 zip；
-> 2) 强退并重开「示例视频」；
-> 3) 应用详情页逐项打开功能规则，例如「隐藏视频 Tab」。
+> 首次安装已推到手机 `adb push ... /sdcard/Download/`。请你：
+> 1) ADHook → 插件 → 右上「导入本地插件」选择该 zip 并点「信任并安装」（若开启了「开发者模式 → 允许 ADB 推包安装」，后续修改代码我可直接通过 ADB 同签名热更新，无需再手动导入）；
+> 2) 应用详情页打开「隐藏视频 Tab」开关；
+> 3) 强退并重开「示例视频」。
 
 **你**：
 
